@@ -6,7 +6,8 @@ const reservationSchema = new mongoose.Schema({
   date: { type: String, required: true },
   timeSlot: { type: String, required: true },
   partySize: { type: Number, required: true, min: 1 },
-  status: { type: String, enum: ['Pending', 'Accepted', 'Declined'], default: 'Pending' }
+  phone: { type: String, default: '' },
+  status: { type: String, enum: ['Pending', 'Accepted', 'Declined', 'Cancelled'], default: 'Pending' }
 }, { timestamps: true });
 
 module.exports = mongoose.model('Reservation', reservationSchema);

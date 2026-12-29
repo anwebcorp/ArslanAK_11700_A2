@@ -11,6 +11,11 @@ const orderItemSchema = new mongoose.Schema({
 const orderSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   items: [orderItemSchema],
+  subtotal: { type: Number, required: true, default: 0 },
+  serviceCharge: { type: Number, required: true, default: 0 },
+  salesTax: { type: Number, required: true, default: 0 },
+  discount: { type: Number, required: true, default: 0 },
+  promoCode: { type: String, default: '' },
   total: { type: Number, required: true },
   paymentMethod: { type: String, enum: ['Payoneer'] },
   paymentStatus: { type: String, enum: ['Unpaid', 'Paid', 'Not tracked'], default: 'Not tracked' },

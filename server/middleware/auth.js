@@ -12,7 +12,7 @@ exports.protect = async (req, res, next) => {
       const decoded = jwt.verify(token, process.env.JWT_SECRET, {
         algorithms: ['HS256'],
         audience: 'meatmunchers-mobile',
-        issuer: 'meatmunchers-app2-api'
+        issuer: 'meatmunchers-app1-api'
       });
       req.user = await User.findById(decoded.id).select('-password');
       if (!req.user) {
@@ -30,9 +30,17 @@ exports.protect = async (req, res, next) => {
 };
 
 exports.managerOnly = (req, res, next) => {
-  if (req.user && req.user.role === 'manager') {
+  if (req.user && ['manager', 'admin'].includes(req.user.role)) {
     next();
   } else {
     res.status(403).json({ message: 'Access denied: Manager role required' });
+  }
+};
+
+exports.adminOnly = (req, res, next) => {
+  if (req.user && req.user.role === 'admin') {
+    next();
+  } else {
+    res.status(403).json({ message: 'Access denied: Admin role required' });
   }
 };

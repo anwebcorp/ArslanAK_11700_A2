@@ -4,7 +4,9 @@ const helmet = require('helmet');
 const dotenv = require('dotenv');
 dotenv.config();
 
+const path = require('path');
 const connectDB = require('./config/db');
+const initializeAdminAccount = require('./config/initializeAdminAccount');
 const { allowedOrigins, assertJwtSecret } = require('./middleware/security');
 
 const app = express();
@@ -49,6 +51,18 @@ const initializeDatabase = async () => {
   }
 };
 
+const initializeDefaultDeals = async () => {
+  const Deal = require('./models/Deal');
+  const defaultDeals = [
+    { code: 'WELCOME10', title: 'Welcome offer', discountPercent: 10 },
+    { code: 'FEAST20', title: 'Feast offer', discountPercent: 20 }
+  ];
+
+  await Promise.all(defaultDeals.map((deal) =>
+    Deal.updateOne({ code: deal.code }, { $setOnInsert: deal }, { upsert: true })
+  ));
+};
+
 app.disable('x-powered-by');
 app.use(helmet({ hsts: process.env.NODE_ENV === 'production' }));
 app.use(cors({
@@ -67,9 +81,13 @@ app.get('/api/health', (req, res) => {
 });
 
 app.use('/api/auth', require('./routes/authRoutes'));
+app.use('/api/admin', require('./routes/adminRoutes'));
+app.use('/api/deals', require('./routes/dealRoutes'));
 app.use('/api/menu', require('./routes/menuRoutes'));
 app.use('/api/orders', require('./routes/orderRoutes'));
 app.use('/api/reservations', require('./routes/reservationRoutes'));
+
+app.use(express.static(path.join(__dirname, '..', 'dist')));
 
 // 404 Handler
 app.use((req, res, next) => {
@@ -96,6 +114,8 @@ const startServer = async () => {
   assertJwtSecret();
   await connectDB();
   await initializeDatabase();
+  await initializeAdminAccount();
+  await initializeDefaultDeals();
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server running on port ${PORT}`);
   });

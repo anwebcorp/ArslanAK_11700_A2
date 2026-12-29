@@ -1,10 +1,14 @@
 const Order = require('../models/Order');
 const MenuItem = require('../models/MenuItem');
+const Deal = require('../models/Deal');
 const getPayoneerPaymentUrl = require('../config/payoneer');
+
+const SERVICE_CHARGE_RATE = 0.05;
+const SALES_TAX_RATE = 0.15;
 
 exports.createOrder = async (req, res) => {
   try {
-    const { items, type, tableId } = req.body;
+    const { items, type, tableId, promoCode = '' } = req.body;
     if (!['Dine-in', 'Takeaway'].includes(type)) {
       return res.status(400).json({ message: 'Type must be Dine-in or Takeaway' });
     }
@@ -13,7 +17,25 @@ exports.createOrder = async (req, res) => {
       return res.status(400).json({ message: 'Order must contain at least one item' });
     }
 
-    let calculatedTotal = 0;
+    if (typeof promoCode !== 'string') {
+      return res.status(400).json({ message: 'Promo code must be a string' });
+    }
+
+    const normalizedPromoCode = promoCode.trim().toUpperCase();
+    let deal = null;
+    if (normalizedPromoCode) {
+      deal = await Deal.findOne({ code: normalizedPromoCode });
+      const now = new Date();
+      const available = deal &&
+        deal.isActive &&
+        (!deal.startsAt || deal.startsAt <= now) &&
+        (!deal.expiresAt || deal.expiresAt > now);
+      if (!available) {
+        return res.status(400).json({ message: 'Promo code is invalid, inactive, or expired' });
+      }
+    }
+
+    let subtotal = 0;
     const validatedItems = [];
 
     // NOTE ON TOTAL CALCULATION:
@@ -32,7 +54,7 @@ exports.createOrder = async (req, res) => {
         return res.status(400).json({ message: `Item '${menuItem.name}' is currently unavailable` });
       }
 
-      calculatedTotal += menuItem.price * item.quantity;
+      subtotal += menuItem.price * item.quantity;
       validatedItems.push({
         menuItemId: menuItem._id,
         name: menuItem.name,
@@ -42,6 +64,11 @@ exports.createOrder = async (req, res) => {
       });
     }
 
+    const serviceCharge = subtotal * SERVICE_CHARGE_RATE;
+    const salesTax = subtotal * SALES_TAX_RATE;
+    const discountPercent = deal ? deal.discountPercent : 0;
+    const discount = subtotal * discountPercent / 100;
+    const total = subtotal + serviceCharge + salesTax - discount;
     const paymentUrl = getPayoneerPaymentUrl();
     if (!paymentUrl) {
       return res.status(503).json({ message: 'Payoneer payment link is not configured on the server' });
@@ -50,7 +77,12 @@ exports.createOrder = async (req, res) => {
     const order = await Order.create({
       userId: req.user._id,
       items: validatedItems,
-      total: calculatedTotal,
+      subtotal,
+      serviceCharge,
+      salesTax,
+      discount,
+      promoCode: normalizedPromoCode,
+      total,
       type,
       paymentMethod: 'Payoneer',
       paymentStatus: 'Unpaid',
@@ -75,7 +107,7 @@ exports.getPayoneerPaymentLink = async (req, res) => {
     }
 
     const isOwner = String(order.userId) === String(req.user._id);
-    const isManager = req.user.role === 'manager';
+    const isManager = ['manager', 'admin'].includes(req.user.role);
     if (!isOwner && !isManager) {
       return res.status(403).json({ message: 'You are not allowed to pay for this order' });
     }

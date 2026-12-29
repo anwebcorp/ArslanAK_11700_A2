@@ -7,7 +7,7 @@ const generateToken = (id) => {
     algorithm: 'HS256',
     audience: 'meatmunchers-mobile',
     expiresIn: '1d',
-    issuer: 'meatmunchers-app2-api'
+    issuer: 'meatmunchers-app1-api'
   });
 };
 

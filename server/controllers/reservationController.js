@@ -29,7 +29,7 @@ exports.createReservation = async (req, res) => {
       tableId,
       date,
       timeSlot,
-      status: { $ne: 'Declined' }
+      status: { $nin: ['Declined', 'Cancelled'] }
     });
 
     if (existingBooking) {
@@ -41,7 +41,8 @@ exports.createReservation = async (req, res) => {
       tableId,
       date,
       timeSlot,
-      partySize
+      partySize,
+      phone: req.body.phone
     });
 
     res.status(201).json(reservation);
@@ -55,6 +56,30 @@ exports.getMyReservations = async (req, res) => {
   try {
     const reservations = await Reservation.find({ userId: req.user._id }).populate('tableId').sort({ createdAt: -1 });
     res.status(200).json(reservations);
+  } catch (error) {
+    console.error('Reservation request failed:', error.name);
+    res.status(500).json({ message: 'Internal server error' });
+  }
+};
+
+exports.cancelMyReservation = async (req, res) => {
+  try {
+    const reservation = await Reservation.findOne({
+      _id: req.params.id,
+      userId: req.user._id
+    });
+
+    if (!reservation) {
+      return res.status(404).json({ message: 'Reservation not found' });
+    }
+
+    if (reservation.status !== 'Pending') {
+      return res.status(400).json({ message: 'Only pending reservations can be cancelled' });
+    }
+
+    reservation.status = 'Cancelled';
+    await reservation.save();
+    res.status(200).json(reservation);
   } catch (error) {
     console.error('Reservation request failed:', error.name);
     res.status(500).json({ message: 'Internal server error' });
